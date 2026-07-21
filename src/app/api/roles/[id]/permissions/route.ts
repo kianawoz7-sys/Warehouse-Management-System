@@ -1,8 +1,9 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAccess } from "@/lib/auth/access";
 import { assertPermission, PERMISSIONS } from "@/lib/auth/permissions";
-import { toUserMessage } from "@/lib/errors";
+import { isAuthorizationError, logServerError, toUserMessage } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 
 const schema = z.object({ permission_codes: z.array(z.string().min(3).max(100)).max(250) });
@@ -16,8 +17,9 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   try {
     const access = await requireAccess();
     assertPermission(access, PERMISSIONS.userManage);
+    if (!access.organizationId) return NextResponse.json({ error: "Organization aktif tidak tersedia." }, { status: 403 });
     const supabase = await createClient();
-    const { data: role, error: roleError } = await supabase.from("roles").select("is_system").eq("id", id).maybeSingle();
+    const { data: role, error: roleError } = await supabase.from("roles").select("is_system,organization_id").eq("id", id).eq("organization_id", access.organizationId).maybeSingle();
     if (roleError) throw roleError;
     if (!role) return NextResponse.json({ error: "Role tidak ditemukan." }, { status: 404 });
     if (role.is_system) return NextResponse.json({ error: "Built-in role dilindungi dan tidak dapat diubah." }, { status: 409 });
@@ -36,8 +38,13 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       const { error: deleteError } = await supabase.from("role_permissions").delete().eq("role_id", id);
       if (deleteError) throw deleteError;
     }
+    revalidatePath("/roles");
+    revalidatePath(`/roles/${id}`);
+    revalidatePath("/users");
+    if (process.env.NODE_ENV === "development") console.info("[admin:role:permissions]", { actor_user_id: access.userId, role_id: id, permission_count: codes.length });
     return NextResponse.json({ ok: true });
   } catch (error) {
-    return NextResponse.json({ error: toUserMessage(error) }, { status: 400 });
+    logServerError("roles:permissions", error);
+    return NextResponse.json({ error: toUserMessage(error) }, { status: isAuthorizationError(error) ? 403 : 400 });
   }
 }

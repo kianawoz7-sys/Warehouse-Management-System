@@ -45,7 +45,7 @@ const navigationGroups: NavigationGroup[] = [
     { href: "/audit-logs", label: "Audit Logs", icon: FileClock, permission: PERMISSIONS.auditView },
     { href: "/users", label: "Users", icon: Users, permission: PERMISSIONS.userView },
     { href: "/roles", label: "Roles", icon: ShieldCheck, permission: PERMISSIONS.userView },
-    { href: "/settings", label: "Settings", icon: Settings, permission: PERMISSIONS.settingsView },
+    { href: "/settings", label: "Settings", icon: Settings, permission: PERMISSIONS.settingsManage },
   ] },
 ];
 

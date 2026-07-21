@@ -143,12 +143,13 @@ export const resources: Record<string, ResourceConfig> = {
   },
   users: {
     slug: "users", table: "profiles", title: "Users", singular: "User", description: "Profil pengguna, status, role, dan assignment warehouse.", viewPermission: PERMISSIONS.userView, updatePermission: PERMISSIONS.userManage, searchable: ["full_name", "email"],
-    columns: [{ key: "full_name", label: "Nama" }, { key: "email", label: "Email" }, { key: "phone", label: "Telepon" }, { key: "is_active", label: "Status", kind: "boolean" }, { key: "created_at", label: "Dibuat", kind: "date" }],
-    fields: [{ name: "full_name", label: "Nama lengkap", type: "text", required: true }, { name: "phone", label: "Telepon", type: "text" }, activeField], allowCreate: false, allowEdit: true,
+    columns: [{ key: "full_name", label: "Nama lengkap" }, { key: "email", label: "Email" }, { key: "role_label", label: "Role" }, { key: "warehouse_access_label", label: "Warehouse access" }, { key: "is_active", label: "Status", kind: "boolean" }, { key: "last_sign_in_at", label: "Last sign in", kind: "date" }, { key: "created_at", label: "Created at", kind: "date" }],
+    fields: [{ name: "full_name", label: "Nama lengkap", type: "text", required: true }, { name: "phone", label: "Telepon", type: "text" }, { name: "avatar_url", label: "Avatar URL", type: "text" }, activeField], allowCreate: false, allowEdit: true,
+    emptyState: { title: "Belum ada user", description: "Undang user untuk mulai mengatur role dan akses warehouse.", actionLabel: "Undang user" },
   },
   roles: {
     slug: "roles", table: "roles", title: "Roles", singular: "Role", description: "Role terpusat dan matriks permission organisasi.", viewPermission: PERMISSIONS.userView, createPermission: PERMISSIONS.userManage, updatePermission: PERMISSIONS.userManage, searchable: ["name", "code"],
-    columns: [{ key: "code", label: "Kode", kind: "code" }, { key: "name", label: "Nama" }, { key: "description", label: "Deskripsi" }, { key: "is_system", label: "Built-in", kind: "boolean" }, { key: "created_at", label: "Dibuat", kind: "date" }],
+    columns: [{ key: "code", label: "Kode", kind: "code" }, { key: "name", label: "Nama" }, { key: "description", label: "Deskripsi" }, { key: "is_system", label: "Built-in", kind: "boolean" }, { key: "user_count", label: "Jumlah user", kind: "number" }, { key: "created_at", label: "Dibuat", kind: "date" }],
     fields: [{ name: "code", label: "Kode role", type: "text", required: true }, { name: "name", label: "Nama role", type: "text", required: true }, { name: "description", label: "Deskripsi", type: "textarea" }], allowCreate: true, allowEdit: true,
   },
 };

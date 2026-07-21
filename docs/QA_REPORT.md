@@ -209,6 +209,32 @@ node --experimental-strip-types scripts/final-qa.mjs
 
 Production build berhasil mengompilasi seluruh page dan route handler. Runtime log yang muncul selama QA berasal dari expected permission-denial request dan invalid refresh token setelah akun QA sementara diubah/dihapus; tidak ada unhandled UI crash pada route smoke test.
 
+## Administration QA — 21 Juli 2026
+
+Modul Users, Roles, dan Settings diuji lagi terhadap Supabase remote setelah perapian Administration. Tidak ada migration atau perubahan inventory dalam pengujian ini.
+
+- `/users` menampilkan nama, email, role, warehouse access, status, last sign in, created at, dan action tanpa UUID pada tabel utama.
+- `/users/[id]` menampilkan profile, role, warehouse, permission summary, metadata, serta editor multi-role dan multi-warehouse.
+- Perubahan phone, tambahan role Picker, dan tambahan warehouse JKT disimpan melalui authenticated handler + RLS, tetap ada setelah browser refresh, lalu dikembalikan ke nilai awal.
+- Email Auth tetap tidak berubah ketika payload update profile menyertakan field email tambahan.
+- Account inactive ditolak saat membuka dashboard, lalu dapat diaktifkan kembali oleh admin berizin.
+- `/roles` dan `/roles/[id]` menampilkan built-in status, jumlah user, grouped permission matrix, dan daftar user. Update permission custom role dapat di-retry tanpa duplikasi; built-in role ditolak dengan HTTP 409.
+- `/settings` tidak lagi menampilkan JSON mentah. Browser mengubah threshold/currency dari `5 / IDR` ke `6 / USD`, memverifikasi persistence setelah refresh, lalu mengembalikannya ke `5 / IDR`.
+- `updated_by` dan `updated_at` terisi saat Settings disimpan.
+- Invite page tidak memiliki input password dan tidak mengekspos service role. Service role hanya dipakai pada server-only Supabase Auth administration; profile dan assignment tetap menggunakan authenticated session + RLS.
+- Warehouse Manager, Supervisor, Inventory Staff, Picker, Packer, dan Viewer diuji untuk menu visibility, warehouse access, route protection, dan server-handler denial. Enam akun Auth sementara dihapus setelah pengujian.
+- Chrome headless tidak mencatat runtime exception atau failed local request pada halaman Administration yang diuji.
+- Audit inventory sebelum dan sesudah Administration QA identik: JKT Logitech `35`, Redragon `18`, Kingston `30`; BDG Logitech `8`, reserved `0`, damaged `1`.
+
+Suite dapat diulang dengan development server aktif:
+
+```powershell
+node scripts/qa-administration.mjs verify http://localhost:3000
+node scripts/qa-administration.mjs cleanup http://localhost:3000
+```
+
+Keterbatasan kontrak remote: schema aktual belum menyediakan authenticated INSERT policy atau RPC audit untuk perubahan `profiles`, `user_roles`, `user_warehouses`, `roles`, `role_permissions`, dan `system_settings`; trigger `write_audit_log` juga tidak terpasang pada tabel tersebut. Karena migration dilarang dan service role tidak boleh dipakai untuk CRUD normal, perubahan Administration belum dapat menghasilkan record `audit_logs` yang persisten. Handler development mencatat actor/target/count tanpa secret, tetapi ini bukan pengganti audit database. Gap ini harus diselesaikan pada kontrak database resmi sebelum klaim audit Administration penuh.
+
 ## Keterbatasan nyata
 
 1. Dua pasangan historical SHIP signature tetap ada di audit log remote. Saldo telah dikompensasi dan benar, tetapi record histori tidak dihapus karena perubahan destruktif dilarang.

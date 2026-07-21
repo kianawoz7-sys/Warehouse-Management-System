@@ -7,7 +7,9 @@ import { getResource, type TableName } from "@/features/resources/config";
 import { requireAccess } from "@/lib/auth/access";
 import { hasPermission, PERMISSIONS } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
-import { PermissionMatrix } from "@/features/users/permission-matrix";
+import { loadRoleAdminDetail, loadUserAdminDetail } from "@/features/users/admin-data";
+import { RoleDetail } from "@/features/users/role-detail";
+import { UserDetail } from "@/features/users/user-detail";
 import { PutawayPanel } from "@/features/receiving/putaway-panel";
 import { loadReceivingDetailData } from "@/features/receiving/putaway-data";
 import { OutboundPickingPanel } from "@/features/outbound/outbound-picking-panel";
@@ -47,6 +49,22 @@ export default async function ResourceDetailPage({ params, searchParams }: { par
   if (!config) notFound();
   const access = await requireAccess();
   if (!hasPermission(access, config.viewPermission)) redirect(`/unauthorized?permission=${encodeURIComponent(config.viewPermission ?? "")}`);
+  if ((module === "users" || module === "roles") && !access.organizationId) redirect("/unauthorized?reason=organization");
+  if (module === "users") {
+    const user = await loadUserAdminDetail(id, access.organizationId!);
+    if (!user) notFound();
+    return <UserDetail user={user} canManage={hasPermission(access, PERMISSIONS.userManage)} isSelf={id === access.userId} />;
+  }
+  if (module === "roles") {
+    const role = await loadRoleAdminDetail(id, access.organizationId!);
+    if (!role) notFound();
+    const canManageRole = hasPermission(access, PERMISSIONS.userManage);
+    if (query.edit === "1" && canManageRole && !role.isSystem) {
+      const relations = await getRelationOptions(config, access.organizationId);
+      return <><PageHeader eyebrow="Roles" title={`Edit ${role.name}`} description="Perubahan role dibatasi pada organization aktif." /><ResourceForm config={config} initial={{ id: role.id, code: role.code, name: role.name, description: role.description, is_system: role.isSystem }} relations={relations} products={[]} locations={[]} mode="edit" id={id} /></>;
+    }
+    return <RoleDetail role={role} canManage={canManageRole} />;
+  }
   const { record, error } = await getResourceRecord(config, id);
   if (!record && !error) notFound();
   if (!record) return <><PageHeader title={config.singular} /><div className="rounded-[6px] border border-[#f1b5b7] bg-[#fff5f5] p-5 text-sm text-[#a51419]">{error}</div></>;
@@ -83,16 +101,6 @@ export default async function ResourceDetailPage({ params, searchParams }: { par
   if (adjustmentData) primaryContent = <AdjustmentPanel adjustmentId={id} status={recordStatus} warehouse={adjustmentData.warehouse} items={adjustmentData.items} integrityValid={adjustmentData.integrityValid} canManage={hasPermission(access, PERMISSIONS.inventoryAdjust)} canApprove={hasPermission(access, PERMISSIONS.inventoryAdjust) || hasPermission(access, PERMISSIONS.approvalManage)} canCancel={hasPermission(access, PERMISSIONS.approvalManage)} />;
   if (opnameData) primaryContent = <OpnamePanel opnameId={id} status={recordStatus} warehouse={opnameData.warehouse} location={opnameData.location} createdBy={opnameData.createdBy} reviewedBy={opnameData.reviewedBy} items={opnameData.items} adjustment={opnameData.adjustment} integrityValid={opnameData.integrityValid} canCount={hasPermission(access, PERMISSIONS.opnameCreate) || hasPermission(access, PERMISSIONS.inventoryAdjust)} canReview={hasPermission(access, PERMISSIONS.opnameApprove) || hasPermission(access, PERMISSIONS.inventoryAdjust)} />;
   const displayName = String(record.name ?? record.receipt_number ?? record.outbound_number ?? record.transfer_number ?? record.adjustment_number ?? record.opname_number ?? record.picking_number ?? record.packing_number ?? config.singular);
-  let permissionMatrix: React.ReactNode = null;
-  if (module === "roles") {
-    const [permissionsResult, assignmentsResult] = await Promise.all([
-      supabase.from("permissions").select("code,description").order("code").limit(250),
-      supabase.from("role_permissions").select("permission_code").eq("role_id", id).limit(250),
-    ]);
-    const assigned = new Set(((assignmentsResult.data ?? []) as Row[]).map((item) => String(item.permission_code)));
-    const options = ((permissionsResult.data ?? []) as Row[]).map((item) => ({ id: String(item.code), code: String(item.code), description: String(item.description ?? ""), assigned: assigned.has(String(item.code)) }));
-    permissionMatrix = <PermissionMatrix roleId={id} permissions={options} canEdit={canEdit} protectedRole={record.is_system === true} />;
-  }
   const summaryRecord = receivingData?.summaryRecord ?? outboundData?.summaryRecord ?? pickingData?.summaryRecord ?? packingData?.summaryRecord ?? transferData?.summaryRecord ?? adjustmentData?.summaryRecord ?? opnameData?.summaryRecord;
-  return <><PageHeader eyebrow={config.title} title={displayName} description={`Detail ${config.singular.toLowerCase()} dan data operasional terkait.`} /><DetailView config={config} record={record} summaryRecord={summaryRecord} related={related} locations={locations} canEdit={canEdit} hideRecordId primaryContent={primaryContent} />{permissionMatrix ? <div className="mt-4">{permissionMatrix}</div> : null}</>;
+  return <><PageHeader eyebrow={config.title} title={displayName} description={`Detail ${config.singular.toLowerCase()} dan data operasional terkait.`} /><DetailView config={config} record={record} summaryRecord={summaryRecord} related={related} locations={locations} canEdit={canEdit} hideRecordId primaryContent={primaryContent} /></>;
 }

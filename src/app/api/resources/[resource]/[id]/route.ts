@@ -59,14 +59,15 @@ export async function PATCH(request: Request, context: { params: Promise<{ resou
         const { error } = await supabase.from("suppliers").update(update).eq("id", id); if (error) throw error; break;
       }
       case "roles": {
-        const { data: role, error: roleError } = await supabase.from("roles").select("is_system").eq("id", id).maybeSingle(); if (roleError) throw roleError;
+        if (!access.organizationId) return NextResponse.json({ error: "Organization aktif tidak tersedia." }, { status: 403 });
+        const { data: role, error: roleError } = await supabase.from("roles").select("is_system").eq("id", id).eq("organization_id", access.organizationId).maybeSingle(); if (roleError) throw roleError;
+        if (!role) return NextResponse.json({ error: "Role tidak ditemukan pada organization aktif." }, { status: 404 });
         if (role?.is_system) return NextResponse.json({ error: "Built-in role dilindungi dan tidak dapat diubah." }, { status: 409 });
         const update: Update<"roles"> = { code: text(payload, "code"), name: text(payload, "name"), description: optionalText(payload, "description") };
-        const { error } = await supabase.from("roles").update(update).eq("id", id); if (error) throw error; break;
+        const { error } = await supabase.from("roles").update(update).eq("id", id).eq("organization_id", access.organizationId); if (error) throw error; break;
       }
       case "users": {
-        const update: Update<"profiles"> = { full_name: text(payload, "full_name"), phone: optionalText(payload, "phone"), is_active: boolean(payload, "is_active", true) };
-        const { error } = await supabase.from("profiles").update(update).eq("id", id); if (error) throw error; break;
+        return NextResponse.json({ error: "Gunakan halaman detail user untuk memperbarui profile dan assignment secara konsisten." }, { status: 405 });
       }
       case "receiving": {
         const update: Update<"goods_receipts"> = { supplier_id: optionalText(payload, "supplier_id"), warehouse_id: text(payload, "warehouse_id"), reference_number: optionalText(payload, "reference_number"), receipt_date: text(payload, "receipt_date"), notes: optionalText(payload, "notes") };

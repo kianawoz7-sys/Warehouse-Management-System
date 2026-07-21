@@ -2,6 +2,7 @@ import type { ResourceConfig } from "./config";
 import { createClient } from "@/lib/supabase/server";
 import { toUserMessage } from "@/lib/errors";
 import { cleanLocationName } from "@/features/locations/location-hierarchy";
+import { getAuthUsersById } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 
@@ -280,6 +281,33 @@ export async function listResource(config: ResourceConfig, options: { page: numb
         location_label: label([location.code, cleanLocationName(String(location.code ?? ""), String(location.name ?? "Lokasi"))]),
       };
     });
+    return { rows, total: count ?? 0, error: error ? toUserMessage(error) : undefined };
+  }
+  if (config.slug === "users") {
+    const search = safeSearch(options.search);
+    let query = supabase.from("profiles").select("*,role_assignments:user_roles(role:roles(id,code,name)),warehouse_assignments:user_warehouses(warehouse:warehouses(id,code,name))", { count: "exact" });
+    if (search) query = query.or(`full_name.ilike.%${search}%,email.ilike.%${search}%`);
+    const { data, count, error } = await query.order("full_name").range(from, from + options.pageSize - 1);
+    const rawRows = (data ?? []) as unknown as Row[];
+    const authUsers = await getAuthUsersById(rawRows.map((row) => String(row.id)));
+    const rows = rawRows.map((row) => {
+      const roles = (Array.isArray(row.role_assignments) ? row.role_assignments : []).map((assignment) => relatedRow(relatedRow(assignment).role)).filter((role) => role.name || role.code);
+      const warehouses = (Array.isArray(row.warehouse_assignments) ? row.warehouse_assignments : []).map((assignment) => relatedRow(relatedRow(assignment).warehouse)).filter((warehouse) => warehouse.code || warehouse.name);
+      return {
+        ...row,
+        role_label: roles.map((role) => String(role.name ?? role.code)).join(", ") || "Belum ada role",
+        warehouse_access_label: warehouses.map((warehouse) => String(warehouse.code ?? warehouse.name)).join(", ") || "Tidak ada assignment",
+        last_sign_in_at: authUsers.get(String(row.id))?.last_sign_in_at ?? null,
+      };
+    });
+    return { rows, total: count ?? 0, error: error ? toUserMessage(error) : undefined };
+  }
+  if (config.slug === "roles") {
+    const search = safeSearch(options.search);
+    let query = supabase.from("roles").select("*,user_assignments:user_roles(user_id)", { count: "exact" });
+    if (search) query = query.or(`name.ilike.%${search}%,code.ilike.%${search}%`);
+    const { data, count, error } = await query.order("is_system", { ascending: false }).order("name").range(from, from + options.pageSize - 1);
+    const rows = ((data ?? []) as unknown as Row[]).map((row) => ({ ...row, user_count: Array.isArray(row.user_assignments) ? row.user_assignments.length : 0 }));
     return { rows, total: count ?? 0, error: error ? toUserMessage(error) : undefined };
   }
   if (config.slug === "approvals") {
